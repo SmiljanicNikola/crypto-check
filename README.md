@@ -3,7 +3,10 @@
 A small local dashboard that shows how much 10 cryptocurrencies and 10 major currencies
 moved today, and in which direction.
 
+![The dashboard, with crypto on the left and currencies on the right](docs/dashboard.png)
+
 - Change today, over 7 days and over 30 days
+- Marks moves that are unusually big for that coin or currency
 - A day-by-day chart for each one, with its best and worst day
 - Runs on your own computer, with no account, API key or third-party packages
 
