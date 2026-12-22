@@ -1,5 +1,7 @@
 # crypto-check
 
+[![Tests](https://github.com/SmiljanicNikola/crypto-check/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/SmiljanicNikola/crypto-check/actions/workflows/tests.yml)
+
 A small local dashboard that shows how much 10 cryptocurrencies and 10 major currencies
 moved today, and in which direction.
 
@@ -54,6 +56,8 @@ Edit `COINS`, `CURRENCIES` or `BASE_CURRENCY` in `src/playground/markets/sources
 | `pytest` | Run the tests |
 | `ruff check --fix` | Find and fix common problems |
 | `ruff format` | Format the code |
+
+GitHub runs these checks on every pull request.
 
 ## Also in here
 
