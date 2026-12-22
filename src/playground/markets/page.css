@@ -51,6 +51,8 @@ th:last-child, td:last-child { padding-right: 20px; }
 .up, .down, .flat { white-space: nowrap; }
 .up { color: var(--up-text); } .down { color: var(--down-text); } .flat { color: var(--ink-2); }
 .day { font-weight: 600; }
+.mark { border-radius: 4px; box-shadow: 0 0 0 1.5px currentColor; padding: 1px 4px; margin-right: -4px; }
+p .mark { font-size: 13px; margin: 0 4px 0 2px; }
 svg { display: block; }
 .strip { margin-left: auto; }
 .fill-up { fill: var(--up); } .fill-down { fill: var(--down); } .fill-flat { fill: var(--axis); }

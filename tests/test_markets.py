@@ -87,3 +87,34 @@ def test_only_allowed_websites_are_contacted(url):
 def test_strange_prices_are_rejected(value):
     with pytest.raises(ValueError, match="Not a price"):
         checked_price(value)
+
+
+def moves(*changes: float) -> Prices:
+    """Prices that change by the given percentages, one day after another."""
+    prices = [100.0]
+    for change in changes:
+        prices.append(prices[-1] * (1 + change / 100))
+    return daily(*prices)
+
+
+def test_same_move_is_unusual_only_for_calm_assets():
+    calm = analyse("EUR", "Euro", moves(*[0.2, -0.2] * 6, -1))
+    wild = analyse("BTC", "Bitcoin", moves(*[3, -3] * 6, -1))
+
+    assert (calm.times_normal, calm.unusual) == (5.0, True)
+    assert (wild.times_normal, wild.unusual) == (0.3, False)
+
+
+def test_one_wild_day_does_not_change_what_is_normal():
+    asset = analyse("BTC", "Bitcoin", moves(*[1, -1] * 6, 40, 4))
+
+    assert asset.normal_change == 1.0
+    assert asset.unusual
+
+
+@pytest.mark.parametrize("changes", [[1, -1, 9], [0] * 12 + [5]])
+def test_nothing_is_marked_without_a_normal_day_to_compare(changes):
+    asset = analyse("NEW", "New", moves(*changes))
+
+    assert asset.times_normal is None
+    assert not asset.unusual

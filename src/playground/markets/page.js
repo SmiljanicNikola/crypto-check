@@ -69,6 +69,14 @@ function headline(section) {
   return line;
 }
 
+// Names anything that moved far more than it usually does in a day.
+function unusualLine(section) {
+  const unusual = section.assets.filter(a => a.unusual).sort((a, b) => b.times_normal - a.times_normal);
+  if (!unusual.length) return el("p", { className: "muted", textContent: "No unusually big moves." });
+  const names = unusual.map(a => `${a.name} (${a.times_normal}× its normal day)`);
+  return el("p", {}, el("span", { className: "mark", textContent: "Unusually big move" }), ` ${names.join(", ")}`);
+}
+
 function weekStrip(asset, largest) {
   const days = asset.history.slice(-7), half = 13;
   const label = days.map(d => `${shortDate(d.date)} ${percent(d.change)}`).join(", ");
@@ -89,7 +97,7 @@ function assetRow(asset, section, largest) {
   const row = el("tr", { className: open ? "asset open" : "asset" },
     el("td", {}, button),
     el("td", { textContent: money(asset.price, section) }),
-    el("td", {}, changeText(asset.day_change, "day")),
+    el("td", {}, changeText(asset.day_change, asset.unusual ? "day mark" : "day")),
     el("td", {}, changeText(asset.week_change)),
     el("td", { className: "wide" }, changeText(asset.month_change)),
     el("td", { className: "wide" }, weekStrip(asset, largest)));
@@ -106,6 +114,10 @@ function detailRow(asset, section) {
   const period = history.length < 30 ? `${history.length} trading days in the last 30` : "the last 30 days";
   const summary = el("p", {}, `Up on ${asset.up_days} of ${period}. Best: ${shortDate(best.date)} `,
     changeText(best.change), `. Worst: ${shortDate(worst.date)} `, changeText(worst.change), ".");
+  if (asset.normal_change !== null) {
+    const latest = asset.day_change ? `; the latest was ${asset.times_normal}× that` : "";
+    summary.append(` A normal day is about ${asset.normal_change.toFixed(2)}% either way${latest}.`);
+  }
   const chart = el("div", { className: "chart" });
   const rows = [...history].reverse().map(day => el("tr", {},
     el("td", { textContent: shortDate(day.date, { weekday: "short" }) }),
@@ -185,7 +197,7 @@ function drawChart(box, asset, section) {
 function sectionCard(section) {
   const intro = el("div", { className: "intro" }, el("h2", { textContent: section.title }));
   const card = el("section", {}, intro);
-  if (section.assets.length) intro.append(headline(section));
+  if (section.assets.length) intro.append(headline(section), unusualLine(section));
   intro.append(el("p", { className: "muted", textContent: section.note }));
   if (section.failed.length) {
     intro.append(el("p", { className: "error",

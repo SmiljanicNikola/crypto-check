@@ -2,8 +2,13 @@
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from statistics import median
 
 type Prices = list[tuple[date, float]]  # one entry per day, oldest first
+
+# A move this many times the normal size counts as unusual. Lower it to flag more days.
+UNUSUAL_TIMES = 3
+MIN_DAYS_FOR_NORMAL = 10
 
 
 @dataclass
@@ -25,6 +30,9 @@ class Asset:
     best_day: Day
     worst_day: Day
     up_days: int
+    normal_change: float | None  # the size of a typical day, ignoring direction
+    times_normal: float | None  # how big the latest day was compared with that
+    unusual: bool
 
 
 def percent_change(old: float, new: float) -> float:
@@ -40,6 +48,16 @@ def change_since(prices: Prices, days_ago: int) -> float | None:
     return percent_change(earlier[-1], latest_price) if earlier else None
 
 
+def normal_change(earlier_days: list[Day]) -> float | None:
+    """The typical size of a daily change, or None if there is too little to go on.
+
+    Uses the median, so one wild day doesn't make every other day look calm.
+    """
+    if len(earlier_days) < MIN_DAYS_FOR_NORMAL:
+        return None
+    return round(median(abs(day.change) for day in earlier_days), 2) or None
+
+
 def analyse(symbol: str, name: str, prices: Prices) -> Asset:
     if len(prices) < 2:
         raise ValueError(f"Not enough prices for {name}")
@@ -50,6 +68,8 @@ def analyse(symbol: str, name: str, prices: Prices) -> Asset:
     ]
     month_ago = days[-1].date - timedelta(days=30)
     history = [day for day in days if day.date > month_ago]
+    normal = normal_change(history[:-1])
+    times_normal = round(abs(days[-1].change) / normal, 1) if normal else None
 
     return Asset(
         symbol=symbol,
@@ -62,4 +82,7 @@ def analyse(symbol: str, name: str, prices: Prices) -> Asset:
         best_day=max(history, key=lambda day: day.change),
         worst_day=min(history, key=lambda day: day.change),
         up_days=sum(day.change > 0 for day in history),
+        normal_change=normal,
+        times_normal=times_normal,
+        unusual=times_normal is not None and times_normal >= UNUSUAL_TIMES,
     )
