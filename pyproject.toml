@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "playground"
+version = "0.1.0"
+description = "A base Python project to experiment with"
+requires-python = ">=3.12"
+# Libraries your code needs, e.g. "requests". Re-run the pip install command after editing.
+dependencies = []
+
+[project.optional-dependencies]
+# Tools only needed while developing
+dev = ["pytest", "ruff"]
+
+[tool.setuptools.package-data]
+"playground.markets" = ["page.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# Errors, unused code, import order, outdated syntax, likely bugs
+select = ["E", "F", "I", "UP", "B"]

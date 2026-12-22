@@ -1,0 +1,89 @@
+from datetime import date, timedelta
+
+import pytest
+
+from playground.markets.dashboard import build_section
+from playground.markets.insights import Prices, analyse
+from playground.markets.sources import checked_price, get_json, parse_candles, parse_rates
+
+START = date(2026, 1, 1)
+
+
+def daily(*prices: float) -> Prices:
+    return [(START + timedelta(days=i), price) for i, price in enumerate(prices)]
+
+
+def test_daily_change_and_direction():
+    asset = analyse("BTC", "Bitcoin", daily(100, 110, 99))
+
+    assert [day.change for day in asset.history] == [10.0, -10.0]
+    assert asset.day_change == -10.0
+    assert asset.best_day.date == date(2026, 1, 2)
+    assert asset.worst_day.date == date(2026, 1, 3)
+    assert asset.up_days == 1
+
+
+def test_week_and_month_changes():
+    asset = analyse("BTC", "Bitcoin", daily(*range(100, 140)))  # 100, 101 ... 139
+
+    assert asset.week_change == pytest.approx((139 / 132 - 1) * 100, abs=0.01)
+    assert asset.month_change == pytest.approx((139 / 109 - 1) * 100, abs=0.01)
+    assert len(asset.history) == 30
+
+
+def test_week_change_uses_friday_when_a_week_ago_was_a_weekend():
+    friday, monday, next_sunday = date(2026, 1, 2), date(2026, 1, 5), date(2026, 1, 11)
+    asset = analyse("EUR", "Euro", [(friday, 1.0), (monday, 5.0), (next_sunday, 1.1)])
+
+    assert asset.week_change == 10.0
+    assert asset.month_change is None
+
+
+def test_rates_are_flipped_so_up_means_stronger():
+    prices = parse_rates({"2026-01-02": {"EUR": 0.5}, "2026-01-01": {"EUR": 0.8}})
+
+    assert prices["EUR"] == [(date(2026, 1, 1), 1.25), (date(2026, 1, 2), 2.0)]
+
+
+def test_candles_are_sorted_and_old_days_dropped():
+    candles = [[86400 * day, 1, 1, 1, day * 10, 1] for day in (3, 2, 1)]
+
+    assert parse_candles(candles, since=date(1970, 1, 3)) == [
+        (date(1970, 1, 3), 20.0),
+        (date(1970, 1, 4), 30.0),
+    ]
+
+
+def test_one_failure_does_not_hide_the_rest():
+    def get(symbol: str) -> Prices:
+        if symbol == "BAD":
+            raise TimeoutError
+        return daily(1, 2)
+
+    section = build_section("Test", "", "USD", {"OK": "Works", "BAD": "Broken"}, get)
+
+    assert [asset.name for asset in section.assets] == ["Works"]
+    assert section.failed == ["Broken"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://api.frankfurter.dev/v1/latest",  # not encrypted
+        "https://example.com/prices",
+        "https://api.frankfurter.dev.example.com/",
+        "https://api.frankfurter.dev@example.com/",
+        "file:///etc/passwd",
+    ],
+)
+def test_only_allowed_websites_are_contacted(url):
+    with pytest.raises(ValueError, match="Not an allowed website"):
+        get_json(url)
+
+
+@pytest.mark.parametrize(
+    "value", [0, -1, float("nan"), float("inf"), "12", "<script>", None, True, [1]]
+)
+def test_strange_prices_are_rejected(value):
+    with pytest.raises(ValueError, match="Not a price"):
+        checked_price(value)
