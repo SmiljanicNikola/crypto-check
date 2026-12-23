@@ -60,7 +60,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Daily crypto and currency dashboard.")
+    parser = argparse.ArgumentParser(
+        description="Daily crypto, currency and stock index dashboard."
+    )
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--no-browser", action="store_true", help="don't open the page")
     args = parser.parse_args()

@@ -10,14 +10,12 @@ from threading import Lock
 from playground.markets import sources
 from playground.markets.insights import Asset, Prices, analyse
 
-CACHE_SECONDS = 60
-
 
 @dataclass
 class Section:
     title: str
     note: str
-    currency: str
+    currency: str  # empty for indexes, which are points rather than money
     assets: list[Asset]
     failed: list[str]  # names we couldn't get prices for
 
@@ -52,11 +50,36 @@ def build_section(
     )
 
 
+def remember(seconds: float) -> Callable[[Callable[[], Section]], Callable[[], Section]]:
+    """Reuse a section for a while, so we don't keep asking for the same prices."""
+
+    def decorate(load: Callable[[], Section]) -> Callable[[], Section]:
+        lock = Lock()
+        saved: Section | None = None
+        saved_at = 0.0
+
+        def get() -> Section:
+            nonlocal saved, saved_at
+            with lock:
+                if saved is None or time.monotonic() - saved_at > seconds:
+                    section = load()
+                    if section.failed:
+                        return section  # incomplete, so try again next time
+                    saved, saved_at = section, time.monotonic()
+                return saved
+
+        return get
+
+    return decorate
+
+
+@remember(seconds=60)
 def crypto_section() -> Section:
     note = "Price of one coin. Days start at midnight UTC. Source: Coinbase."
     return build_section("Crypto", note, "USD", sources.COINS, sources.fetch_coin)
 
 
+@remember(seconds=60)
 def currency_section() -> Section:
     base = sources.BASE_CURRENCY
     names = {code: name for code, name in sources.CURRENCIES.items() if code != base}
@@ -72,18 +95,11 @@ def currency_section() -> Section:
     return build_section("Currencies", note, base, names, lambda code: prices[code])
 
 
-_lock = Lock()
-_cached: Dashboard | None = None
-_cached_at = 0.0
+@remember(seconds=60 * 60)  # changes once a day, and the files are large
+def index_section() -> Section:
+    note = "Closing value in points, from the last finished US trading day. Source: Cboe."
+    return build_section("Stock indexes", note, "", sources.INDEXES, sources.fetch_index)
 
 
 def get_dashboard() -> Dashboard:
-    """Return the dashboard, fetching new prices at most once a minute."""
-    global _cached, _cached_at
-    with _lock:
-        if _cached is None or time.monotonic() - _cached_at > CACHE_SECONDS:
-            dashboard = Dashboard(datetime.now(UTC), [crypto_section(), currency_section()])
-            if any(section.failed for section in dashboard.sections):
-                return dashboard  # incomplete, so try again next time
-            _cached, _cached_at = dashboard, time.monotonic()
-        return _cached
+    return Dashboard(datetime.now(UTC), [crypto_section(), currency_section(), index_section()])

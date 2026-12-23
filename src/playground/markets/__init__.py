@@ -1,1 +1,1 @@
-"""A local dashboard showing how crypto and currencies move each day."""
+"""A local dashboard showing how crypto, currencies and stock indexes move each day."""

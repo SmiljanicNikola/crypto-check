@@ -1,9 +1,10 @@
-"""Where the prices come from. Both sources are free and need no account.
+"""Where the prices come from. All sources are free and need no account.
 
 Nothing downloaded is ever run or saved to disk. Replies are read as plain data,
 and every price must be a sensible number before it is used.
 """
 
+import csv
 import json
 import math
 from datetime import UTC, date, datetime, timedelta
@@ -42,12 +43,21 @@ CURRENCIES = {
 # Every other currency is measured against this one. Try "EUR".
 BASE_CURRENCY = "USD"
 
+# US stock indexes. Each one tracks the combined value of many companies.
+INDEXES = {
+    "SPX": "S&P 500",
+    "DJI": "Dow Jones",
+    "RUT": "Russell 2000",
+}
+# Cboe publishes the Dow Jones divided by 100, under the name DJX.
+CBOE_FILES = {"SPX": ("SPX", 1), "DJI": ("DJX", 100), "RUT": ("RUT", 1)}
+
 # A bit more than 30 days, so "30 days ago" exists even around holidays.
 DAYS_TO_FETCH = 45
 
 # The only websites this program may contact.
-ALLOWED_HOSTS = {"api.exchange.coinbase.com", "api.frankfurter.dev"}
-MAX_BYTES = 1_000_000  # real replies are about 20,000
+ALLOWED_HOSTS = {"api.exchange.coinbase.com", "api.frankfurter.dev", "cdn-api.cboe.com"}
+MAX_BYTES = 1_000_000  # the largest real reply is about 300,000
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -57,7 +67,7 @@ class NoRedirects(HTTPRedirectHandler):
         return None
 
 
-def get_json(url: str) -> Any:
+def download(url: str) -> bytes:
     """Download data from an allowed website, over a verified encrypted connection."""
     address = urlsplit(url)
     if address.scheme != "https" or address.hostname not in ALLOWED_HOSTS:
@@ -67,7 +77,11 @@ def get_json(url: str) -> Any:
         body = response.read(MAX_BYTES + 1)
     if len(body) > MAX_BYTES:
         raise ValueError(f"Reply from {address.hostname} is suspiciously large")
-    return json.loads(body)
+    return body
+
+
+def get_json(url: str) -> Any:
+    return json.loads(download(url))
 
 
 def checked_price(value: Any) -> float:
@@ -112,3 +126,22 @@ def parse_rates(rates: dict[str, dict[str, float]]) -> dict[str, Prices]:
                 (date.fromisoformat(day), 1 / checked_price(per_base))
             )
     return prices
+
+
+def fetch_index(symbol: str) -> Prices:
+    """Closing values from Cboe, the exchange group. Published after each US trading day."""
+    name, multiplier = CBOE_FILES[symbol]
+    url = f"https://cdn-api.cboe.com/api/global/us_indices/daily_prices/{name}_History.csv"
+    prices = parse_index(download(url).decode("ascii"), name, since=first_day())
+    return [(day, value * multiplier) for day, value in prices]
+
+
+def parse_index(text: str, name: str, since: date) -> Prices:
+    header, *rows = csv.reader(text.splitlines())
+    if header != ["DATE", name]:
+        raise ValueError(f"Not the {name} file: {header!r}")
+    prices = [
+        (datetime.strptime(day, "%m/%d/%Y").date(), checked_price(float(value)))
+        for day, value in rows
+    ]
+    return sorted(entry for entry in prices if entry[0] >= since)

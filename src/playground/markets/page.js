@@ -31,11 +31,14 @@ const changeText = (change, extra = "") =>
   el("span", { className: `${direction(change)} ${extra}`, textContent: percent(change) });
 
 function money(price, section) {
+  if (!section.currency) return price.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const digits = price < 1 ? { maximumSignificantDigits: 4, minimumSignificantDigits: 4 }
     : { minimumFractionDigits: section.title === "Crypto" ? 2 : 4,
         maximumFractionDigits: section.title === "Crypto" ? 2 : 4 };
   return price.toLocaleString("en-US", { style: "currency", currency: section.currency, ...digits });
 }
+
+const priceLabel = section => section.currency ? "Price" : "Value";
 
 function shortDate(iso, options = {}) {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB",
@@ -125,7 +128,7 @@ function detailRow(asset, section) {
     el("td", {}, changeText(day.change))));
   const table = el("details", {}, el("summary", { textContent: "Show every day as a table" }),
     el("div", { className: "days" }, el("table", {},
-      el("thead", {}, el("tr", {}, ...["Day", "Price", "Change"].map(t => el("th", { textContent: t })))),
+      el("thead", {}, el("tr", {}, ...["Day", priceLabel(section), "Change"].map(t => el("th", { textContent: t })))),
       el("tbody", {}, ...rows))));
   const cell = el("td", { colSpan: 6 }, summary, chart, table);
   new ResizeObserver(() => drawChart(chart, asset, section)).observe(chart);
@@ -206,7 +209,7 @@ function sectionCard(section) {
   if (!section.assets.length) return card;
 
   const largest = Math.max(.01, ...section.assets.flatMap(a => a.history.slice(-7).map(d => Math.abs(d.change))));
-  const heads = ["Name", "Price", latestLabel(section), "7 days", "30 days", "Day by day"];
+  const heads = ["Name", priceLabel(section), latestLabel(section), "7 days", "30 days", "Day by day"];
   const body = el("tbody");
   for (const asset of section.assets) {
     body.append(assetRow(asset, section, largest));

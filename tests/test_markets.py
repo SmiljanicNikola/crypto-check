@@ -2,9 +2,19 @@ from datetime import date, timedelta
 
 import pytest
 
-from playground.markets.dashboard import build_section
+from playground.markets.dashboard import Section, build_section, remember
 from playground.markets.insights import Prices, analyse
-from playground.markets.sources import checked_price, get_json, parse_candles, parse_rates
+from playground.markets.sources import (
+    CBOE_FILES,
+    INDEXES,
+    NoRedirects,
+    checked_price,
+    download,
+    get_json,
+    parse_candles,
+    parse_index,
+    parse_rates,
+)
 
 START = date(2026, 1, 1)
 
@@ -71,6 +81,7 @@ def test_one_failure_does_not_hide_the_rest():
     [
         "http://api.frankfurter.dev/v1/latest",  # not encrypted
         "https://example.com/prices",
+        "https://cdn.cboe.com/",  # the old address, which redirects
         "https://api.frankfurter.dev.example.com/",
         "https://api.frankfurter.dev@example.com/",
         "file:///etc/passwd",
@@ -79,6 +90,8 @@ def test_one_failure_does_not_hide_the_rest():
 def test_only_allowed_websites_are_contacted(url):
     with pytest.raises(ValueError, match="Not an allowed website"):
         get_json(url)
+    with pytest.raises(ValueError, match="Not an allowed website"):
+        download(url)
 
 
 @pytest.mark.parametrize(
@@ -118,3 +131,48 @@ def test_nothing_is_marked_without_a_normal_day_to_compare(changes):
 
     assert asset.times_normal is None
     assert not asset.unusual
+
+
+def test_redirects_are_refused():
+    assert NoRedirects().redirect_request(None, None, 307, "", {}, "https://example.com") is None
+
+
+def test_index_file_is_read_and_old_days_dropped():
+    text = "DATE,SPX\r\n12/17/2026,7196.6\r\n12/18/2026,7301.33\r\n12/21/2026,7349.16\r\n"
+
+    assert parse_index(text, "SPX", since=date(2026, 12, 18)) == [
+        (date(2026, 12, 18), 7301.33),
+        (date(2026, 12, 21), 7349.16),
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "<html>Blocked</html>",
+        "DATE,VIX\n12/21/2026,17.0",  # a different index
+        "DATE,SPX\n12/21/2026,nan",
+        "DATE,SPX\n12/21/2026,-5",
+        "DATE,SPX\n12/21/2026,<script>",
+        "DATE,SPX\n12/21/2026,1,2",
+        "DATE,SPX\nyesterday,7349.16",
+    ],
+)
+def test_unexpected_index_files_are_rejected(text):
+    with pytest.raises(ValueError):
+        parse_index(text, "SPX", since=START)
+
+
+def test_every_index_has_a_file():
+    assert INDEXES.keys() == CBOE_FILES.keys()
+
+
+def test_sections_are_remembered_unless_something_failed():
+    results = [Section("", "", "", [], failed) for failed in (["Broken"], [], [])]
+    calls = iter(results)
+    get = remember(seconds=60)(lambda: next(calls))
+
+    assert get() is results[0]
+    assert get() is results[1]
+    assert get() is results[1]
